@@ -1,0 +1,467 @@
+# BACKEND DEVELOPMENT PROMPT – IT SUPPORT TICKETING SYSTEM
+
+Act as a senior MERN stack backend developer. Develop a complete, functional REST API backend for an IT Support Ticketing System.
+
+## 1. Technology stack
+
+- Node.js
+- Express.js
+- MongoDB Atlas
+- Mongoose
+- JWT authentication
+- bcryptjs for password hashing
+- dotenv for environment variables
+- cors
+- express-validator or equivalent validation
+- Nodemon for development
+
+Use JavaScript (not TypeScript).
+
+## 2. Project requirements
+
+The company has:
+- 60 employees
+- 3 IT technicians
+- 1 IT manager
+
+The system must allow employees to raise support tickets, technicians to accept and resolve tickets, and the manager to monitor and manage the entire ticketing process.
+
+There are three user roles:
+1. user
+2. technician
+3. manager
+
+Implement role-based authentication and authorization.
+
+## 3. Database design
+
+Use MongoDB Atlas.
+
+IMPORTANT: Use only ONE MongoDB collection named `tickets`.
+
+User authentication data should come from a configurable user registry or securely configured credentials, without creating a second MongoDB collection. Never store plaintext passwords.
+
+### Ticket schema
+
+Create a Mongoose Ticket model with the following fields:
+
+**Basic information**
+- requesterName: String, required
+- requesterId: String, required
+- category: String, enum:
+  - Hardware issue
+  - Software issue
+  - Credential and account issues
+- title: String, required
+- description: String, required
+- claimedUrgency: String, enum: Low, Medium, High
+
+**Assignment information**
+- proposedTechnicianId: String, reference to technician identity
+- proposedTechnicianName: String
+- assigneeId: String, default null
+- assigneeName: String, default null
+- assignmentStatus: String, enum:
+  - Pending Acceptance
+  - Accepted
+  - Manager Assigned
+  - Unassigned
+- acceptedAt: Date, default null
+
+**Priority**
+- actualPriority: String, enum: Low, Medium, High, default null
+- Set by a technician handling the ticket or the manager.
+
+**Ticket status**
+- status: String, enum:
+  - New
+  - In Progress
+  - Resolved
+  - Reopened
+- Default: New
+
+**Resolution**
+- resolutionNotes: String, default empty
+- resolvedAt: Date, default null
+
+**Comments**
+Store comments as a sub-document array:
+- authorId
+- authorName
+- authorRole
+- message
+- createdAt
+
+**Assignment audit trail**
+Store assignment changes as a sub-document array:
+- previousTechnicianId
+- previousTechnicianName
+- newTechnicianId
+- newTechnicianName
+- reason
+- changedBy
+- changedAt
+
+**Dates**
+- createdAt
+- updatedAt
+
+Use Mongoose timestamps.
+
+Create a text index on title and requesterName to support searching.
+
+## 4. Assignment logic
+
+Implement workload-based automatic technician selection.
+
+There are exactly three technicians.
+
+When a new ticket is created:
+1. Retrieve the workload of all three technicians.
+2. Count their accepted, non-resolved tickets.
+3. Include pending offers in the workload count to prevent repeatedly assigning tickets to the same technician.
+4. Select the technician with the lowest workload.
+5. Save their ID and name in the proposed technician fields.
+6. Set assignmentStatus to Pending Acceptance.
+7. Do not populate assigneeId until the technician accepts.
+
+When the technician accepts:
+- Verify that the logged-in technician is the proposed technician.
+- Set assigneeId and assigneeName.
+- Set assignmentStatus to Accepted.
+- Record acceptedAt.
+- Reject duplicate acceptance or acceptance by another technician.
+
+Manager override:
+- Manager can directly assign a ticket to any of the three technicians only if it has not already been accepted.
+- Update the official assignee fields.
+- Set assignmentStatus to Manager Assigned.
+- Record the manager's action in the assignment audit trail.
+- Prevent reassignment of already accepted tickets through this override.
+
+If a technician rejects a pending offer, clear the proposed technician and automatically offer the ticket to the next least-loaded available technician. Record the reassignment reason.
+
+## 5. Ticket status business logic
+
+Status changes must be validated on the server.
+
+Allowed transitions:
+
+- New → In Progress
+- In Progress → Resolved
+- Resolved → Reopened
+
+No other transitions are permitted.
+
+Only the technician officially handling the ticket can change its status.
+
+The manager and requester must not be allowed to change status.
+
+Before resolving:
+- resolutionNotes must not be empty.
+- Save resolvedAt.
+
+When reopening:
+- Clear resolvedAt.
+- Retain previous resolution notes as historical context or record the previous resolution in the comment trail.
+- Make the ticket open again.
+
+Do not allow technicians to update tickets assigned to other technicians.
+
+## 6. Priority management
+
+The requester selects claimedUrgency when creating a ticket.
+
+A technician handling the ticket or the manager can set actualPriority.
+
+Both fields must be stored separately.
+
+Allowed values:
+- Low
+- Medium
+- High
+
+Do not automatically copy claimedUrgency into actualPriority.
+
+## 7. API design – exactly 6 endpoint routes
+
+Build six main endpoint routes. Use action-based operations to avoid creating unnecessary endpoints.
+
+### API 1: Authentication
+
+POST /api/auth/login
+
+Request:
+{
+  "username": "tech1",
+  "password": "password"
+}
+
+Response:
+- JWT token
+- User ID
+- Name
+- Role
+
+Validate credentials and issue a JWT.
+
+### API 2: Create ticket
+
+POST /api/tickets
+
+Accessible by: User.
+
+Request:
+{
+  "requesterName": "Employee One",
+  "category": "Hardware issue",
+  "title": "Laptop not starting",
+  "description": "My laptop does not turn on.",
+  "claimedUrgency": "High"
+}
+
+Validate mandatory fields and category values.
+
+Automatically assign a proposed technician based on workload.
+
+Return the created ticket.
+
+### API 3: List and search tickets
+
+GET /api/tickets
+
+Support query parameters:
+- status
+- assigneeId
+- assignmentStatus
+- category
+- search
+- page
+- limit
+
+Examples:
+GET /api/tickets?status=New
+
+GET /api/tickets?assigneeId=tech1
+
+GET /api/tickets?assigneeId=unassigned
+
+GET /api/tickets?search=laptop
+
+Role-specific behavior:
+- User: Only their own tickets.
+- Technician: Their pending offers and accepted/ongoing tickets.
+- Manager: All tickets.
+
+Include ticket age calculated from createdAt for open tickets.
+
+Include pagination and filtering.
+
+### API 4: Ticket actions
+
+PATCH /api/tickets/:id/action
+
+This is the central business-action endpoint.
+
+Support an action field with these values:
+
+1. accept
+2. reject
+3. managerAssign
+4. setPriority
+5. updateStatus
+6. addComment
+7. reassign
+8. reopen
+
+Example – Accept:
+
+{
+  "action": "accept"
+}
+
+Example – Manager assignment:
+
+{
+  "action": "managerAssign",
+  "technicianId": "tech2",
+  "reason": "Workload balancing"
+}
+
+Example – Set priority:
+
+{
+  "action": "setPriority",
+  "priority": "High"
+}
+
+Example – Resolve ticket:
+
+{
+  "action": "updateStatus",
+  "status": "Resolved",
+  "resolutionNotes": "Replaced the damaged charger."
+}
+
+Example – Add comment:
+
+{
+  "action": "addComment",
+  "message": "The replacement component has arrived."
+}
+
+Example – Reassign:
+
+{
+  "action": "reassign",
+  "technicianId": "tech3",
+  "reason": "Technician workload adjustment"
+}
+
+Validate each action according to the user's role and ticket ownership.
+
+Do not trust role, technician ID or requester ID sent in the request body. Use the authenticated JWT identity.
+
+### API 5: Get ticket details
+
+GET /api/tickets/:id
+
+Return:
+- Ticket details
+- Requester information
+- Category
+- Claimed urgency
+- Actual priority
+- Status
+- Proposed technician
+- Official assignee
+- Comments
+- Assignment audit trail
+- Created date
+- Ticket age
+- Resolution information
+
+Apply role-based access control.
+
+### API 6: Manager dashboard
+
+GET /api/manager/dashboard
+
+Manager only.
+
+Use MongoDB aggregation to calculate:
+
+- Total tickets
+- New tickets
+- In Progress tickets
+- Resolved tickets
+- Reopened tickets
+- Pending acceptance tickets
+- Unassigned tickets
+- Tickets grouped by technician
+- Workload of all three technicians
+- Tickets open longer than N days
+- Tickets closed during the current calendar month
+
+Calculate the monthly closed count using resolvedAt, with the start and end of the current month.
+
+Use a configurable threshold for ageing tickets, defaulting to 3 days.
+
+## 8. Ticket ageing
+
+Calculate ticket age dynamically using createdAt.
+
+For open tickets:
+age = current date - createdAt.
+
+Display a human-readable value:
+- Raised today
+- Raised 1 day ago
+- Raised 3 days ago
+- Raised 2 weeks ago
+
+Do not use updatedAt to calculate ticket age.
+
+Resolved tickets should not be counted as open/ageing tickets.
+
+## 9. Security and validation
+
+- JWT authentication middleware.
+- Role-based authorization middleware.
+- Validate every incoming request.
+- Prevent unauthorized ticket access.
+- Prevent invalid status transitions.
+- Prevent unauthorized assignment.
+- Sanitize search inputs.
+- Handle missing tickets and invalid IDs.
+- Use proper HTTP status codes.
+- Add centralized error-handling middleware.
+- Never expose passwords or secret environment variables.
+- Protect against unauthorized mass assignment.
+- Use atomic or concurrency-safe checks for ticket acceptance and assignment.
+
+## 10. Environment variables
+
+Create a `.env` file with:
+
+PORT=5000
+MONGODB_URI=your_mongodb_atlas_connection_string
+JWT_SECRET=your_long_random_secret
+JWT_EXPIRES_IN=1d
+AGEING_THRESHOLD_DAYS=3
+CLIENT_URL=http://localhost:5173
+
+Store configurable user credentials securely. Use password hashes rather than plaintext passwords.
+
+Create `.env.example` without real credentials.
+
+Add `.env` to `.gitignore`.
+
+## 11. Folder structure
+
+backend/
+  config/
+    db.js
+    users.js
+  controllers/
+    authController.js
+    ticketController.js
+    managerController.js
+  middleware/
+    authMiddleware.js
+    errorMiddleware.js
+  models/
+    Ticket.js
+  routes/
+    authRoutes.js
+    ticketRoutes.js
+    managerRoutes.js
+  services/
+    assignmentService.js
+    ticketService.js
+  utils/
+    generateToken.js
+    ticketAge.js
+  .env
+  .env.example
+  .gitignore
+  server.js
+  package.json
+
+## 12. Expected output
+
+Generate the complete backend source code.
+
+Requirements:
+- Every file must contain working code.
+- Connect successfully to MongoDB Atlas.
+- Implement all six API routes.
+- Implement the full ticket workflow.
+- Implement authentication and authorization.
+- Include sample users for one manager, three technicians and employees.
+- Include clear setup instructions.
+- Include sample API requests and responses.
+- Include error handling and validation.
+- Do not generate pseudocode or leave TODO placeholders.
+
+Test all six API routes and explain how to run the backend locally.
