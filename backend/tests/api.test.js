@@ -97,6 +97,50 @@ const run = async () => {
   assert.strictEqual(updatedTicket.status, 200);
   assert.strictEqual(updatedTicket.body.status, 'In Progress');
 
+  const otherEmployeeLogin = await request(server, 'POST', '/api/auth/login', {
+    username: 'employee2',
+    password: 'password'
+  });
+  assert.strictEqual(otherEmployeeLogin.status, 200);
+
+  const resolvedTicket = {
+    _id: '507f1f77bcf86cd799439012',
+    requesterId: login.body.user.id,
+    requesterName: login.body.user.name,
+    assigneeId: technicianLogin.body.user.id,
+    status: 'Resolved',
+    resolutionNotes: 'Replaced battery',
+    resolvedAt: new Date(),
+    comments: [],
+    createdAt: new Date(),
+    save: async () => {}
+  };
+  let techReopen;
+  let otherUserReopen;
+  let requesterReopen;
+  try {
+    Ticket.findById = async () => resolvedTicket;
+    techReopen = await request(server, 'PATCH', '/api/tickets/507f1f77bcf86cd799439012/action', {
+      action: 'reopen'
+    }, technicianLogin.body.token);
+    otherUserReopen = await request(server, 'PATCH', '/api/tickets/507f1f77bcf86cd799439012/action', {
+      action: 'reopen',
+      reason: 'Still failing'
+    }, otherEmployeeLogin.body.token);
+    requesterReopen = await request(server, 'PATCH', '/api/tickets/507f1f77bcf86cd799439012/action', {
+      action: 'reopen',
+      reason: 'Issue came back after restart'
+    }, login.body.token);
+  } finally {
+    Ticket.findById = originalFindById;
+  }
+  assert.strictEqual(techReopen.status, 403);
+  assert.strictEqual(otherUserReopen.status, 403);
+  assert.strictEqual(requesterReopen.status, 200);
+  assert.strictEqual(requesterReopen.body.status, 'Reopened');
+  assert.strictEqual(requesterReopen.body.resolvedAt, null);
+  assert.ok(requesterReopen.body.comments.some((c) => c.message.includes('Issue came back after restart')));
+
   const unauthorizedCreate = await request(server, 'POST', '/api/tickets', {}, login.body.token);
   assert.strictEqual(unauthorizedCreate.status, 400);
 

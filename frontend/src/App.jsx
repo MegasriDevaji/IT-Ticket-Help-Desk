@@ -17,13 +17,13 @@ const technicianItems = [
   { to: '/technician', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/technician#pending', label: 'Tickets to Accept', icon: Inbox },
   { to: '/technician#ongoing', label: 'My Ongoing Tickets', icon: Briefcase },
-  { to: '/technician#ongoing', label: 'Resolved Tickets', icon: CircleCheck },
+  { to: '/technician#resolved', label: 'Resolved Tickets', icon: CircleCheck },
   { label: 'Logout', icon: LogOut, action: true },
 ]
 const managerItems = [
   { to: '/manager', label: 'Dashboard Overview', icon: LayoutDashboard },
   { to: '/manager#tickets', label: 'All Tickets', icon: Ticket },
-  { to: '/manager#tickets', label: 'Technician Management', icon: Users },
+  { to: '/manager#technicians', label: 'Technician Management', icon: Users },
   { to: '/manager#reports', label: 'Reports', icon: BarChart3 },
   { label: 'Logout', icon: LogOut, action: true },
 ]

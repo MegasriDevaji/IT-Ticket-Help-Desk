@@ -10,6 +10,7 @@ import EmptyState from '../components/EmptyState.jsx'
 import PriorityBadge from '../components/PriorityBadge.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { ticketApi } from '../api/api.js'
+import { matchesTicketSearch } from '../utils/searchTickets.js'
 
 export default function ManagerDashboard() {
   const [dashboard, setDashboard] = useState({})
@@ -36,13 +37,13 @@ export default function ManagerDashboard() {
       )
       const [dashboardResponse, ticketsResponse] = await Promise.all([
         ticketApi.managerDashboard(),
-        ticketApi.list({ search: search || undefined, limit: 100, ...ticketFilters }),
+        ticketApi.list({ limit: 100, ...ticketFilters }),
       ])
       setDashboard(dashboardResponse.data?.dashboard || dashboardResponse.data?.data || dashboardResponse.data || {})
       setTickets(extractTickets(ticketsResponse.data))
       setCurrentTime(Date.now())
     } catch (e) { setError(e.message) } finally { setLoading(false) }
-  }, [search, filters])
+  }, [filters])
 
   useEffect(() => { load() }, [load])
 
@@ -88,8 +89,7 @@ export default function ManagerDashboard() {
   const openTickets = tickets.filter((ticket) => !['Resolved', 'Closed'].includes(ticket.status))
   const maxWorkload = Math.max(1, ...technicians.map((item) => item.totalWorkload || item.total || item.openTickets || item.acceptedOpenTickets || 0))
   const filtered = tickets.filter((ticket) => {
-    const requester = ticket.requester?.name || ticket.requester?.username || ticket.requesterName || ''
-    return (!search || `${ticket.title} ${requester}`.toLowerCase().includes(search.toLowerCase()))
+    return matchesTicketSearch(ticket, search)
       && (!filters.status || ticket.status === filters.status)
       && (!filters.category || ticket.category === filters.category)
       && (!filters.technician || [ticket.assigneeId, ticket.assigneeName, ticket.assignedTechnician?.name, ticket.assignedTechnician?.username, ticket.assignedTechnician].includes(filters.technician))
@@ -97,10 +97,15 @@ export default function ManagerDashboard() {
       && (!filters.urgency || ticket.claimedUrgency === filters.urgency)
       && (!filters.priority || ticket.actualPriority === filters.priority)
   })
+  const notifications = [
+    ...(stats.pendingAcceptance ? [{ id: 'pending', title: 'Tickets awaiting acceptance', message: `${stats.pendingAcceptance} ticket(s) need attention.`, to: '/manager#tickets' }] : []),
+    ...(stats.unassigned ? [{ id: 'unassigned', title: 'Unassigned tickets', message: `${stats.unassigned} ticket(s) have no technician.`, to: '/manager#tickets' }] : []),
+    ...(ageing.length ? [{ id: 'ageing', title: 'Ageing tickets', message: `${ageing.length} ticket(s) are past the response threshold.`, to: '/manager#tickets' }] : []),
+  ]
 
   return (
     <>
-      <Header title="Manager overview" subtitle="Monitor support operations and technician capacity" search={search} onSearch={setSearch} />
+      <Header title="Manager overview" subtitle="Monitor support operations and technician capacity" search={search} onSearch={setSearch} notifications={notifications} />
       {message && <div className="toast success">{message}<button onClick={() => setMessage('')}>×</button></div>}
       {error && <div className="toast error">{error}<button onClick={() => setError('')}>×</button></div>}
       {loading ? <Loading /> : <>
@@ -116,7 +121,7 @@ export default function ManagerDashboard() {
         </section>
 
         <section className="manager-grid">
-          <article className="panel"><div className="panel-header"><div><span className="eyebrow">Capacity</span><h2>Technician workload</h2></div></div>
+          <article className="panel" id="technicians"><div className="panel-header"><div><span className="eyebrow">Capacity</span><h2>Technician workload</h2></div></div>
             {technicians.length ? <div className="workload-list">{technicians.map((item) => {
               const total = item.totalWorkload || item.total || item.openTickets || ((item.acceptedOpenTickets || 0) + (item.pendingOffers || 0))
               const name = item.name || item.username || item.technicianName || item.technicianId

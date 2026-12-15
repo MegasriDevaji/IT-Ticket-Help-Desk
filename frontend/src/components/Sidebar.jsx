@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Menu, X } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 
 export default function Sidebar({ items }) {
   const [open, setOpen] = useState(false)
   const { logout, user } = useAuth()
+  const location = useLocation()
   return (
     <>
       <button className="mobile-menu" aria-label="Toggle menu" onClick={() => setOpen(!open)}>
@@ -20,7 +21,18 @@ export default function Sidebar({ items }) {
           {items.map(({ to, label, icon: Icon, action }) => action ? (
             <button className="nav-item" onClick={logout} key={label}><Icon size={18} /><span>{label}</span></button>
           ) : (
-            <NavLink key={to} to={to} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} onClick={() => setOpen(false)}>
+            <NavLink
+              key={to}
+              to={to}
+              end={!to.includes('#')}
+              className={() => {
+                const [path, section] = to.split('#')
+                const active = location.pathname === path &&
+                  (section ? location.hash === `#${section}` : !location.hash)
+                return `nav-item ${active ? 'active' : ''}`
+              }}
+              onClick={() => setOpen(false)}
+            >
               <Icon size={18} /><span>{label}</span>
             </NavLink>
           ))}

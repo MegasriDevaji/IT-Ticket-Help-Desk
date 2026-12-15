@@ -8,7 +8,7 @@ const apiBaseUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '') ||
 
 const api = axios.create({
   baseURL: apiBaseUrl,
-  timeout: 15000,
+  timeout: 45000,
 })
 
 api.interceptors.request.use((config) => {
@@ -28,7 +28,9 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       sessionStorage.removeItem(TOKEN_KEY)
       sessionStorage.removeItem(USER_KEY)
-      if (window.location.pathname !== '/login') {
+      const isLoginRoute =
+        window.location.pathname === '/login' || window.location.hash.startsWith('#/login')
+      if (!isLoginRoute) {
         window.dispatchEvent(new CustomEvent('auth-expired'))
       }
     }
@@ -56,6 +58,23 @@ export const ticketApi = {
   action: (id, payload) => api.patch(`/tickets/${id}/action`, payload),
   get: (id) => api.get(`/tickets/${id}`),
   managerDashboard: () => api.get('/manager/dashboard'),
+}
+
+const extractTicketList = (data) =>
+  data?.tickets || data?.data?.tickets || data?.data || (Array.isArray(data) ? data : [])
+
+export const fetchAllTickets = async (params = {}) => {
+  const firstResponse = await ticketApi.list({ limit: 100, page: 1, ...params })
+  const firstItems = extractTicketList(firstResponse.data)
+  const totalPages = firstResponse.data?.pagination?.totalPages || 1
+  if (totalPages <= 1) return firstItems
+
+  const remaining = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, index) =>
+      ticketApi.list({ limit: 100, page: index + 2, ...params }).then((res) => extractTicketList(res.data))
+    )
+  )
+  return [firstItems, ...remaining].flat()
 }
 
 export default api

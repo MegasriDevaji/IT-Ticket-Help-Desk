@@ -10,6 +10,7 @@ import EmptyState from '../components/EmptyState.jsx'
 import PriorityBadge from '../components/PriorityBadge.jsx'
 import { ticketApi } from '../api/api.js'
 import { useAuth } from '../context/AuthContext.jsx'
+import { matchesTicketSearch } from '../utils/searchTickets.js'
 
 export default function TechnicianDashboard() {
   const { user } = useAuth()
@@ -49,14 +50,36 @@ export default function TechnicianDashboard() {
     } catch (e) { setError(e.message) } finally { setProcessing(false) }
   }
 
-  const pendingFiltered = pending.filter((ticket) => ticket.title?.toLowerCase().includes(search.toLowerCase()))
   const resolved = ongoing.filter((ticket) => String(ticket.status).toLowerCase() === 'resolved')
   const active = ongoing.filter((ticket) => String(ticket.status).toLowerCase() !== 'resolved')
   const high = active.filter((ticket) => String(ticket.actualPriority).toLowerCase() === 'high')
+  const pendingFiltered = pending.filter((ticket) => matchesTicketSearch(ticket, search))
+  const activeFiltered = active.filter((ticket) => matchesTicketSearch(ticket, search))
+  const resolvedFiltered = resolved.filter((ticket) => matchesTicketSearch(ticket, search))
+  const notifications = [
+    ...pending.map((ticket) => ({
+      id: `offer-${ticket._id || ticket.id}`,
+      title: 'Ticket offer awaiting acceptance',
+      message: ticket.title,
+      to: '/technician#pending',
+    })),
+    ...active.map((ticket) => ({
+      id: `active-${ticket._id || ticket.id}`,
+      title: `Assigned ticket · ${ticket.status}`,
+      message: ticket.title,
+      to: '/technician#ongoing',
+    })),
+    ...resolved.map((ticket) => ({
+      id: `resolved-${ticket._id || ticket.id}`,
+      title: 'Resolved ticket',
+      message: ticket.title,
+      to: '/technician#resolved',
+    })),
+  ].slice(0, 7)
 
   return (
     <>
-      <Header title="Technician workspace" subtitle="Manage assignments and ticket progress" search={search} onSearch={setSearch} />
+      <Header title="Technician workspace" subtitle="Manage assignments and ticket progress" search={search} onSearch={setSearch} notifications={notifications} />
       {message && <div className="toast success">{message}<button onClick={() => setMessage('')}>×</button></div>}
       {error && <div className="toast error">{error}<button onClick={() => setError('')}>×</button></div>}
       <section className="stats-grid">
@@ -68,12 +91,15 @@ export default function TechnicianDashboard() {
 
       <section className="panel" id="pending"><div className="panel-header"><div><span className="eyebrow">Offers</span><h2>Tickets to accept</h2></div></div>
         {loading ? <Loading /> : pendingFiltered.length ? <div className="table-wrap"><table><thead><tr><th>Ticket</th><th>Title</th><th>Requester</th><th>Category</th><th>Urgency</th><th>Age</th><th>Actions</th></tr></thead><tbody>{pendingFiltered.map((ticket) => (
-          <tr key={ticket._id || ticket.id}><td>#{ticket.ticketId || ticket._id || ticket.id}</td><td>{ticket.title}</td><td>{ticket.requester?.name || ticket.requester?.username || ticket.requesterName || '—'}</td><td>{ticket.category}</td><td><PriorityBadge priority={ticket.claimedUrgency} /></td><td>{ticket.createdAt ? `${Math.max(0, Math.floor((Date.now() - new Date(ticket.createdAt)) / 86400000))}d` : '—'}</td><td><div className="table-actions"><button className="btn accept" onClick={() => act(ticket, 'accept')}>Accept</button><button className="btn reject" onClick={() => setRejectTicket(ticket)}>Reject</button></div></td></tr>
+          <tr key={ticket._id || ticket.id}><td>#{ticket.ticketId || ticket._id || ticket.id}</td><td>{ticket.title}</td><td>{ticket.requester?.name || ticket.requester?.username || ticket.requesterName || '—'}</td><td>{ticket.category}</td><td><PriorityBadge priority={ticket.claimedUrgency} /></td><td>{ticket.createdAt ? `${Math.max(0, Math.floor((Date.now() - new Date(ticket.createdAt)) / 86400000))}d` : '—'}</td><td><div className="table-actions"><button className="btn accept" disabled={processing} onClick={() => act(ticket, 'accept')}>Accept</button><button className="btn reject" disabled={processing} onClick={() => setRejectTicket(ticket)}>Reject</button></div></td></tr>
         ))}</tbody></table></div> : <EmptyState title="No pending offers" description="Tickets proposed to you will appear here." />}
       </section>
 
       <section className="panel" id="ongoing"><div className="panel-header"><div><span className="eyebrow">Assigned work</span><h2>My ongoing tickets</h2></div></div>
-        {loading ? <Loading /> : active.length ? <TicketTable tickets={active.filter((ticket) => ticket.title?.toLowerCase().includes(search.toLowerCase()))} columns="technician" onView={setSelected} /> : <EmptyState title="No active tickets" description="Accepted tickets will appear here." />}
+        {loading ? <Loading /> : activeFiltered.length ? <TicketTable tickets={activeFiltered} columns="technician" onView={setSelected} /> : <EmptyState title={active.length ? 'No matching active tickets' : 'No active tickets'} description={active.length ? 'Try another search.' : 'Accepted tickets will appear here.'} />}
+      </section>
+      <section className="panel" id="resolved"><div className="panel-header"><div><span className="eyebrow">Completed work</span><h2>Resolved tickets</h2></div></div>
+        {loading ? <Loading /> : resolvedFiltered.length ? <TicketTable tickets={resolvedFiltered} columns="technician" onView={setSelected} /> : <EmptyState title={resolved.length ? 'No matching resolved tickets' : 'No resolved tickets'} description={resolved.length ? 'Try another search.' : 'Resolved tickets will appear here.'} />}
       </section>
       <TicketDetails ticket={selected} role="technician" onClose={() => setSelected(null)} onChanged={load} />
       <ConfirmDialog open={!!rejectTicket} title="Reject ticket offer" confirmLabel="Reject ticket" tone="danger" loading={processing} onClose={() => { setRejectTicket(null); setReason('') }} onConfirm={() => reason.trim() ? act(rejectTicket, 'reject', { reason: reason.trim() }) : setError('A rejection reason is required.')}>

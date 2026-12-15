@@ -72,8 +72,18 @@ const listTickets = async (req, res, next) => {
     }
 
     if (req.query.search) {
-      const search = escapeRegex(req.query.search.trim().slice(0, 100));
-      if (search) filter.$text = { $search: search };
+      const rawSearch = req.query.search.trim().slice(0, 100).replace(/^#/, '');
+      const search = escapeRegex(rawSearch);
+      if (search) {
+        const regex = new RegExp(search, 'i');
+        filter.$or = [
+          { title: regex },
+          { requesterName: regex },
+          { category: regex },
+          { assigneeName: regex },
+          { proposedTechnicianName: regex }
+        ];
+      }
     }
 
     if (req.user.role === 'user') {
@@ -278,19 +288,29 @@ const ticketAction = async (req, res, next) => {
     }
 
     if (action === 'reopen') {
-      if (req.user.role !== 'technician') return res.status(403).json({ message: 'Only technicians can reopen tickets' });
-      if (ticket.assigneeId !== req.user.id) return res.status(403).json({ message: 'You are not the official assignee' });
-      if (ticket.status !== 'Resolved') return res.status(409).json({ message: 'Only resolved tickets can be reopened' });
-
-      if (ticket.resolutionNotes) {
-        ticket.comments.push({
-          authorId: req.user.id,
-          authorName: req.user.name,
-          authorRole: req.user.role,
-          message: `Resolved ticket reopened. Previous resolution: ${ticket.resolutionNotes}`,
-          createdAt: new Date()
-        });
+      if (req.user.role !== 'user') {
+        return res.status(403).json({ message: 'Only the employee who raised the ticket can reopen it' });
       }
+      if (ticket.requesterId !== req.user.id) {
+        return res.status(403).json({ message: 'Only the employee who raised this ticket can reopen it' });
+      }
+      if (ticket.status !== 'Resolved') {
+        return res.status(409).json({ message: 'Only resolved tickets can be reopened' });
+      }
+
+      const reopenReason = req.body.reason?.trim() || req.body.message?.trim();
+      const notes = [
+        reopenReason ? `Reopen requested by ${req.user.name}: ${reopenReason}` : `Ticket reopened by ${req.user.name}.`,
+        ticket.resolutionNotes ? `Previous resolution: ${ticket.resolutionNotes}` : ''
+      ].filter(Boolean);
+
+      ticket.comments.push({
+        authorId: req.user.id,
+        authorName: req.user.name,
+        authorRole: req.user.role,
+        message: notes.join(' '),
+        createdAt: new Date()
+      });
       ticket.status = 'Reopened';
       ticket.resolvedAt = null;
       await ticket.save();

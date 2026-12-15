@@ -9,6 +9,7 @@ import Loading from '../components/Loading.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { ticketApi } from '../api/api.js'
+import { matchesTicketSearch } from '../utils/searchTickets.js'
 
 export default function UserDashboard() {
   const { user, logout } = useAuth()
@@ -25,10 +26,10 @@ export default function UserDashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const { data } = await ticketApi.list({ status: status || undefined, category: category || undefined, search: search || undefined })
+      const { data } = await ticketApi.list({ limit: 100 })
       setTickets(data.tickets || data.data || data || [])
     } catch (e) { setError(e.message) } finally { setLoading(false) }
-  }, [status, category, search])
+  }, [])
 
   useEffect(() => { load() }, [load])
 
@@ -43,11 +44,23 @@ export default function UserDashboard() {
   }
 
   const count = (value) => tickets.filter((ticket) => String(ticket.status).toLowerCase() === value).length
-  const filtered = tickets.filter((ticket) => (!search || ticket.title?.toLowerCase().includes(search.toLowerCase())) && (!status || ticket.status === status) && (!category || ticket.category === category))
+  const filtered = tickets.filter((ticket) =>
+    matchesTicketSearch(ticket, search) &&
+    (!status || ticket.status === status) &&
+    (!category || ticket.category === category))
+  const notifications = [...tickets]
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
+    .slice(0, 5)
+    .map((ticket) => ({
+      id: `ticket-${ticket._id || ticket.id}`,
+      title: `Ticket ${ticket.status}`,
+      message: ticket.title,
+      to: '/user#tickets',
+    }))
 
   return (
     <>
-      <Header title="Good to see you" subtitle={`${user?.name || user?.username}, here is your support overview`} search={search} onSearch={setSearch} />
+      <Header title="Good to see you" subtitle={`${user?.name || user?.username}, here is your support overview`} search={search} onSearch={setSearch} notifications={notifications} />
       {message && <div className="toast success">{message}<button onClick={() => setMessage('')}>×</button></div>}
       {error && <div className="toast error">{error}<button onClick={() => setError('')}>×</button></div>}
       <section className="stats-grid">
