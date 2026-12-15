@@ -14,6 +14,7 @@ import { ticketApi } from '../api/api.js'
 export default function ManagerDashboard() {
   const [dashboard, setDashboard] = useState({})
   const [tickets, setTickets] = useState([])
+  const [currentTime, setCurrentTime] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -30,12 +31,16 @@ export default function ManagerDashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
+      const ticketFilters = Object.fromEntries(
+        Object.entries(filters).filter(([key, value]) => key !== 'technician' && value)
+      )
       const [dashboardResponse, ticketsResponse] = await Promise.all([
         ticketApi.managerDashboard(),
-        ticketApi.list({ search: search || undefined, ...filters }),
+        ticketApi.list({ search: search || undefined, limit: 100, ...ticketFilters }),
       ])
       setDashboard(dashboardResponse.data?.dashboard || dashboardResponse.data?.data || dashboardResponse.data || {})
       setTickets(extractTickets(ticketsResponse.data))
+      setCurrentTime(Date.now())
     } catch (e) { setError(e.message) } finally { setLoading(false) }
   }, [search, filters])
 
@@ -45,25 +50,49 @@ export default function ManagerDashboard() {
     if (!technicianId || !reason.trim()) { setError('A technician and mandatory reason are required.'); return }
     setProcessing(true); setError('')
     try {
-      await ticketApi.action(assignTicket._id || assignTicket.id, { action: assignTicket.assignedTechnician ? 'reassign' : 'assign', technicianId, reason: reason.trim() })
+      await ticketApi.action(assignTicket._id || assignTicket.id, {
+        action: assignTicket.assigneeId || assignTicket.assignedTechnician ? 'reassign' : 'managerAssign',
+        technicianId,
+        reason: reason.trim(),
+      })
       setMessage('Assignment updated successfully.')
       setAssignTicket(null); setTechnicianId(''); setReason('')
       await load()
     } catch (e) { setError(e.message) } finally { setProcessing(false) }
   }
 
-  const stats = dashboard.summary || dashboard
+  const stats = dashboard.summary || {
+    ...dashboard,
+    newTickets: dashboard.statuses?.new ?? dashboard.newTickets,
+    inProgress: dashboard.statuses?.inProgress ?? dashboard.inProgress,
+    resolved: dashboard.statuses?.resolved ?? dashboard.resolved,
+    reopened: dashboard.statuses?.reopened ?? dashboard.reopened,
+    pendingAcceptance: dashboard.assignment?.pendingAcceptance ?? dashboard.pendingAcceptance,
+    unassigned: dashboard.assignment?.unassigned ?? dashboard.unassigned,
+    closedThisMonth: dashboard.ticketsClosedThisMonth ?? dashboard.closedThisMonth,
+  }
   const technicians = dashboard.technicians || dashboard.workload || []
-  const ageing = dashboard.ageingTickets || dashboard.ageing || []
-  const statusCounts = dashboard.statusCounts || {}
+  const ageingThreshold = dashboard.ageThresholdDays || 3
+  const ageing = Array.isArray(dashboard.ageingTickets) ? dashboard.ageingTickets
+    : Array.isArray(dashboard.ageing) ? dashboard.ageing
+      : tickets.filter((ticket) =>
+        ticket.status !== 'Resolved' &&
+        ticket.createdAt &&
+      currentTime - new Date(ticket.createdAt).getTime() >= ageingThreshold * 86400000)
+  const statusCounts = dashboard.statusCounts || {
+    New: dashboard.statuses?.new || 0,
+    'In Progress': dashboard.statuses?.inProgress || 0,
+    Resolved: dashboard.statuses?.resolved || 0,
+    Reopened: dashboard.statuses?.reopened || 0,
+  }
   const openTickets = tickets.filter((ticket) => !['Resolved', 'Closed'].includes(ticket.status))
-  const maxWorkload = Math.max(1, ...technicians.map((item) => item.totalWorkload || item.total || item.acceptedOpenTickets || 0))
+  const maxWorkload = Math.max(1, ...technicians.map((item) => item.totalWorkload || item.total || item.openTickets || item.acceptedOpenTickets || 0))
   const filtered = tickets.filter((ticket) => {
     const requester = ticket.requester?.name || ticket.requester?.username || ticket.requesterName || ''
     return (!search || `${ticket.title} ${requester}`.toLowerCase().includes(search.toLowerCase()))
       && (!filters.status || ticket.status === filters.status)
       && (!filters.category || ticket.category === filters.category)
-      && (!filters.technician || (ticket.assignedTechnician?.name || ticket.assignedTechnician?.username || ticket.assignedTechnician) === filters.technician)
+      && (!filters.technician || [ticket.assigneeId, ticket.assigneeName, ticket.assignedTechnician?.name, ticket.assignedTechnician?.username, ticket.assignedTechnician].includes(filters.technician))
       && (!filters.assignmentStatus || ticket.assignmentStatus === filters.assignmentStatus)
       && (!filters.urgency || ticket.claimedUrgency === filters.urgency)
       && (!filters.priority || ticket.actualPriority === filters.priority)
@@ -89,12 +118,16 @@ export default function ManagerDashboard() {
         <section className="manager-grid">
           <article className="panel"><div className="panel-header"><div><span className="eyebrow">Capacity</span><h2>Technician workload</h2></div></div>
             {technicians.length ? <div className="workload-list">{technicians.map((item) => {
-              const total = item.totalWorkload || item.total || ((item.acceptedOpenTickets || 0) + (item.pendingOffers || 0))
-              return <div className="workload-item" key={item._id || item.id || item.name}><div className="workload-name"><div className="avatar">{item.name?.charAt(0) || item.username?.charAt(0) || 'T'}</div><div><strong>{item.name || item.username}</strong><small>{item.acceptedOpenTickets || 0} active · {item.pendingOffers || 0} pending</small></div><b>{total}</b></div><div className="progress"><span style={{ width: `${(total / maxWorkload) * 100}%` }} /></div><small>{item.resolvedTickets || 0} resolved</small></div>
+              const total = item.totalWorkload || item.total || item.openTickets || ((item.acceptedOpenTickets || 0) + (item.pendingOffers || 0))
+              const name = item.name || item.username || item.technicianName || item.technicianId
+              const workloadLabel = item.acceptedOpenTickets !== undefined || item.pendingOffers !== undefined
+                ? `${item.acceptedOpenTickets || 0} active · ${item.pendingOffers || 0} pending`
+                : `${item.openTickets || 0} open`
+              return <div className="workload-item" key={item._id || item.id || item.technicianId || name}><div className="workload-name"><div className="avatar">{name?.charAt(0) || 'T'}</div><div><strong>{name}</strong><small>{workloadLabel}</small></div><b>{total}</b></div><div className="progress"><span style={{ width: `${(total / maxWorkload) * 100}%` }} /></div>{item.resolvedTickets !== undefined && <small>{item.resolvedTickets} resolved</small>}</div>
             })}</div> : <EmptyState title="No technician data" description="Workload information will appear when technicians are available." />}
           </article>
           <article className="panel"><div className="panel-header"><div><span className="eyebrow">Service health</span><h2>Ticket ageing</h2></div></div>
-            {ageing.length ? <div className="ageing-list">{ageing.map((ticket) => <button className="ageing-item" key={ticket._id || ticket.id} onClick={() => setSelected(ticket)}><span className="ageing-alert"><AlertTriangle size={16} /></span><div><strong>{ticket.title}</strong><small>{ticket.assignedTechnician?.name || ticket.assignedTechnician?.username || 'Unassigned'} · {ticket.category}</small></div><b>{ticket.ageInDays || ticket.age || 0}d</b></button>)}</div> : <EmptyState title="No ageing tickets" description="No tickets have crossed the configured threshold." />}
+            {ageing.length ? <div className="ageing-list">{ageing.map((ticket) => <button className="ageing-item" key={ticket._id || ticket.id} onClick={() => setSelected(ticket)}><span className="ageing-alert"><AlertTriangle size={16} /></span><div><strong>{ticket.title}</strong><small>{ticket.assigneeName || ticket.assignedTechnician?.name || ticket.assignedTechnician?.username || ticket.proposedTechnicianName || 'Unassigned'} · {ticket.category}</small></div><b>{ticket.ageInDays ?? ticket.age ?? Math.max(0, Math.floor((currentTime - new Date(ticket.createdAt).getTime()) / 86400000))}d</b></button>)}</div> : <EmptyState title="No ageing tickets" description="No tickets have crossed the configured threshold." />}
           </article>
         </section>
 
@@ -102,7 +135,12 @@ export default function ManagerDashboard() {
           <div className="filter-bar">
             <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}><option value="">Status</option><option>New</option><option>In Progress</option><option>Resolved</option><option>Reopened</option></select>
             <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })}><option value="">Category</option><option>Hardware issue</option><option>Software issue</option><option>Credential and account issues</option></select>
-            <select value={filters.assignmentStatus} onChange={(e) => setFilters({ ...filters, assignmentStatus: e.target.value })}><option value="">Assignment status</option><option>Pending</option><option>Accepted</option><option>Rejected</option><option>Unassigned</option></select>
+            <select value={filters.assignmentStatus} onChange={(e) => setFilters({ ...filters, assignmentStatus: e.target.value })}><option value="">Assignment status</option><option>Pending Acceptance</option><option>Accepted</option><option>Manager Assigned</option><option>Unassigned</option></select>
+            <select value={filters.technician} onChange={(e) => setFilters({ ...filters, technician: e.target.value })}><option value="">Technician</option>{technicians.map((item) => {
+              const id = item._id || item.id || item.technicianId
+              const name = item.username || item.technicianId || item.name || item.technicianName
+              return <option value={id} key={id}>{name}</option>
+            })}</select>
             <select value={filters.urgency} onChange={(e) => setFilters({ ...filters, urgency: e.target.value })}><option value="">Claimed urgency</option><option>Low</option><option>Medium</option><option>High</option></select>
             <select value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })}><option value="">Actual priority</option><option>Low</option><option>Medium</option><option>High</option></select>
           </div>
@@ -115,9 +153,13 @@ export default function ManagerDashboard() {
         </section>
       </>}
       <TicketDetails ticket={selected} role="manager" onClose={() => setSelected(null)} onChanged={load} />
-      <ConfirmDialog open={!!assignTicket} title={assignTicket?.assignedTechnician ? 'Reassign ticket' : 'Assign ticket'} confirmLabel={assignTicket?.assignedTechnician ? 'Reassign' : 'Assign'} loading={processing} onClose={() => { setAssignTicket(null); setTechnicianId(''); setReason('') }} onConfirm={assign}>
+      <ConfirmDialog open={!!assignTicket} title={assignTicket?.assigneeId || assignTicket?.assignedTechnician ? 'Reassign ticket' : 'Assign ticket'} confirmLabel={assignTicket?.assigneeId || assignTicket?.assignedTechnician ? 'Reassign' : 'Assign'} loading={processing} onClose={() => { setAssignTicket(null); setTechnicianId(''); setReason('') }} onConfirm={assign}>
         <p><strong>{assignTicket?.title}</strong></p>
-        <label>Technician<select value={technicianId} onChange={(e) => setTechnicianId(e.target.value)}><option value="">Select technician</option>{technicians.map((item) => <option value={item._id || item.id} key={item._id || item.id}>{item.name || item.username}</option>)}</select></label>
+        <label>Technician<select value={technicianId} onChange={(e) => setTechnicianId(e.target.value)}><option value="">Select technician</option>{technicians.map((item) => {
+          const id = item._id || item.id || item.technicianId
+          const name = item.username || item.technicianId || item.name || item.technicianName
+          return <option value={id} key={id}>{name}</option>
+        })}</select></label>
         <label>Mandatory reason<textarea rows="4" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain this assignment or reassignment" /></label>
       </ConfirmDialog>
     </>

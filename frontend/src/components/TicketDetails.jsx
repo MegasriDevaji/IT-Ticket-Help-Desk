@@ -20,7 +20,8 @@ export default function TicketDetails({ ticket, role, onClose, onChanged }) {
   const action = async (payload) => {
     setError('')
     try {
-      await ticketApi.action(detail._id || detail.id, payload)
+      const { data } = await ticketApi.action(detail._id || detail.id, payload)
+      setDetail(data.ticket || data.data || data)
       onChanged?.()
     } catch (e) { setError(e.message) }
   }
@@ -43,20 +44,23 @@ export default function TicketDetails({ ticket, role, onClose, onChanged }) {
             {role === 'technician' && (
               <>
                 <section className="detail-actions">
-                  <label>Actual priority<select value={detail?.actualPriority || ''} onChange={(e) => action({ action: 'setPriority', actualPriority: e.target.value })}>
+                  <label>Actual priority<select value={detail?.actualPriority || ''} onChange={(e) => action({ action: 'setPriority', priority: e.target.value })}>
                     <option value="">Select</option><option>Low</option><option>Medium</option><option>High</option>
                   </select></label>
                   <label>Status management<select value="" onChange={(e) => {
                     if (e.target.value === 'Resolved') { if (!resolution.trim()) { setError('Resolution notes are required before resolving.'); return } }
                     action({ action: 'updateStatus', status: e.target.value, resolutionNotes: resolution })
                   }}>
-                    <option value="">Choose action</option><option>In Progress</option><option>Resolved</option><option>Reopened</option>
+                    <option value="">Choose action</option>
+                    {['New', 'Reopened'].includes(detail?.status) && <option>In Progress</option>}
+                    {detail?.status === 'In Progress' && <option>Resolved</option>}
                   </select></label>
                 </section>
+                {detail?.status === 'Resolved' && <button className="btn secondary" onClick={() => action({ action: 'reopen' })}>Reopen ticket</button>}
                 {detail?.status === 'In Progress' && <label>Resolution notes<textarea value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="Required before resolving" /></label>}
                 <section><h4>Comments</h4><div className="comment-list">{(detail?.comments || []).map((item, i) => (
-                  <div className="comment" key={i}><strong>{item.author?.name || item.author?.username || item.author || 'User'}</strong><small>{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small><p>{item.text || item.comment}</p></div>
-                ))}</div><div className="comment-compose"><input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment" /><button className="btn primary" onClick={() => comment.trim() && action({ action: 'comment', comment: comment.trim(), text: comment.trim() })}>Send</button></div></section>
+                  <div className="comment" key={i}><strong>{item.authorName || item.author?.name || item.author?.username || item.author || 'User'}</strong><small>{item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small><p>{item.message || item.text || item.comment}</p></div>
+                ))}</div><div className="comment-compose"><input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment" /><button className="btn primary" onClick={() => comment.trim() && action({ action: 'addComment', message: comment.trim() })}>Send</button></div></section>
               </>
             )}
             {detail?.resolutionNotes && <section><h4>Resolution notes</h4><p>{detail.resolutionNotes}</p></section>}

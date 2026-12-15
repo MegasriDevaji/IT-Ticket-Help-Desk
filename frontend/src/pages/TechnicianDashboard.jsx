@@ -9,8 +9,10 @@ import Loading from '../components/Loading.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import PriorityBadge from '../components/PriorityBadge.jsx'
 import { ticketApi } from '../api/api.js'
+import { useAuth } from '../context/AuthContext.jsx'
 
 export default function TechnicianDashboard() {
+  const { user } = useAuth()
   const [pending, setPending] = useState([])
   const [ongoing, setOngoing] = useState([])
   const [loading, setLoading] = useState(true)
@@ -27,14 +29,13 @@ export default function TechnicianDashboard() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [pendingResponse, ongoingResponse] = await Promise.all([
-        ticketApi.list({ proposedTo: 'me', assignmentStatus: 'pending' }),
-        ticketApi.list({ assignedTo: 'me', status: 'active' }),
-      ])
-      setPending(extract(pendingResponse.data))
-      setOngoing(extract(ongoingResponse.data))
+      const { data } = await ticketApi.list({ limit: 100 })
+      const tickets = extract(data)
+      setPending(tickets.filter((ticket) =>
+        ticket.proposedTechnicianId === user?.id && ticket.assignmentStatus === 'Pending Acceptance'))
+      setOngoing(tickets.filter((ticket) => ticket.assigneeId === user?.id))
     } catch (e) { setError(e.message) } finally { setLoading(false) }
-  }, [])
+  }, [user?.id])
 
   useEffect(() => { load() }, [load])
 

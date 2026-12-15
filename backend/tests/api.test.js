@@ -2,6 +2,7 @@ const assert = require('assert');
 const http = require('http');
 const { app } = require('../server');
 const { verifyPassword } = require('../config/users');
+const Ticket = require('../models/Ticket');
 
 const request = (server, method, path, body, token) =>
   new Promise((resolve, reject) => {
@@ -45,6 +46,56 @@ const run = async () => {
   assert.strictEqual(login.status, 200);
   assert.strictEqual(login.body.user.role, 'user');
   assert.ok(login.body.token);
+
+  const originalFind = Ticket.find;
+  const originalCreate = Ticket.create;
+  let createdTicket;
+  let createTicket;
+  try {
+    Ticket.find = () => ({ select: async () => [] });
+    Ticket.create = async (ticket) => {
+      createdTicket = ticket;
+      return { ...ticket, status: 'New', createdAt: new Date() };
+    };
+    createTicket = await request(server, 'POST', '/api/tickets', {
+      category: 'Hardware issue',
+      title: 'Laptop not starting',
+      description: 'My laptop does not turn on.',
+      claimedUrgency: 'High'
+    }, login.body.token);
+  } finally {
+    Ticket.find = originalFind;
+    Ticket.create = originalCreate;
+  }
+  assert.strictEqual(createTicket.status, 201);
+  assert.strictEqual(createdTicket.requesterName, login.body.user.name);
+  assert.strictEqual(createdTicket.requesterId, login.body.user.id);
+
+  const technicianLogin = await request(server, 'POST', '/api/auth/login', {
+    username: 'tech1',
+    password: 'password'
+  });
+  assert.strictEqual(technicianLogin.status, 200);
+  const originalFindById = Ticket.findById;
+  const reopenedTicket = {
+    _id: '507f1f77bcf86cd799439011',
+    assigneeId: technicianLogin.body.user.id,
+    status: 'Reopened',
+    createdAt: new Date(),
+    save: async () => {}
+  };
+  let updatedTicket;
+  try {
+    Ticket.findById = async () => reopenedTicket;
+    updatedTicket = await request(server, 'PATCH', '/api/tickets/507f1f77bcf86cd799439011/action', {
+      action: 'updateStatus',
+      status: 'In Progress'
+    }, technicianLogin.body.token);
+  } finally {
+    Ticket.findById = originalFindById;
+  }
+  assert.strictEqual(updatedTicket.status, 200);
+  assert.strictEqual(updatedTicket.body.status, 'In Progress');
 
   const unauthorizedCreate = await request(server, 'POST', '/api/tickets', {}, login.body.token);
   assert.strictEqual(unauthorizedCreate.status, 400);

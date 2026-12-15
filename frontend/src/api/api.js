@@ -32,9 +32,14 @@ api.interceptors.response.use(
         window.dispatchEvent(new CustomEvent('auth-expired'))
       }
     }
+    const validationMessages = error.response?.data?.errors
+      ?.map((item) => item.path || item.param ? `${item.path || item.param}: ${item.msg}` : item.msg)
+      .filter(Boolean)
+    const responseMessage = error.response?.data?.message
     const message =
       (error.code === 'API_URL_NOT_CONFIGURED' && error.message) ||
-      error.response?.data?.message ||
+      (responseMessage === 'Validation failed' && validationMessages?.length && validationMessages.join('; ')) ||
+      responseMessage ||
       error.response?.data?.error ||
       (error.code === 'ECONNABORTED' ? 'The request timed out.' : 'Unable to contact the server.')
     return Promise.reject(new Error(message))

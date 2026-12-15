@@ -11,13 +11,18 @@ export default function TicketForm({ user, onSubmit, loading }) {
 
   useEffect(() => setError(''), [form])
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault()
     if (!form.title.trim() || !form.description.trim()) {
       setError('Ticket title and description are required.')
       return
     }
-    onSubmit(form).then(() => setForm({ category: 'Hardware issue', title: '', description: '', claimedUrgency: 'Medium' }))
+    try {
+      const submitted = await onSubmit(form)
+      if (submitted) setForm({ category: 'Hardware issue', title: '', description: '', claimedUrgency: 'Medium' })
+    } catch (e) {
+      setError(e.message)
+    }
   }
 
   return (

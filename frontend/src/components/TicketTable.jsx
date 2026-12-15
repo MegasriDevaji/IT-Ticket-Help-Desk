@@ -1,13 +1,6 @@
 import StatusBadge from './StatusBadge.jsx'
 import PriorityBadge from './PriorityBadge.jsx'
 
-const value = (object, ...keys) => {
-  for (const key of keys) {
-    if (object?.[key] !== undefined && object?.[key] !== null) return object[key]
-  }
-  return '—'
-}
-
 export default function TicketTable({ tickets = [], columns = 'user', onView, onAction }) {
   const formatDate = (date) => date ? new Date(date).toLocaleDateString() : '—'
   const age = (date) => date ? `${Math.max(0, Math.floor((Date.now() - new Date(date)) / 86400000))}d` : '—'
@@ -20,11 +13,11 @@ export default function TicketTable({ tickets = [], columns = 'user', onView, on
       <tbody>{tickets.map((ticket) => (
         <tr key={ticket._id || ticket.id}>
           <td>#{ticket.ticketId || ticket._id || ticket.id}</td>
-          <td>{value(ticket.requester, 'name', 'username') || value(ticket, 'requesterName')}</td>
+          <td>{ticket.requester?.name || ticket.requester?.username || ticket.requesterName || '—'}</td>
           <td><button className="link-button" onClick={() => onView?.(ticket)}>{ticket.title}</button></td>
           <td>{ticket.category}</td><td><PriorityBadge priority={ticket.claimedUrgency} /></td>
           <td><PriorityBadge priority={ticket.actualPriority} /></td><td><StatusBadge status={ticket.status} /></td>
-          <td>{value(ticket.proposedTechnician, 'name', 'username')} / {value(ticket.assignedTechnician, 'name', 'username')}</td>
+          <td>{ticket.proposedTechnicianName || ticket.proposedTechnician?.name || '—'} / {ticket.assigneeName || ticket.assignedTechnician?.name || '—'}</td>
           <td>{age(ticket.createdAt)}</td>
           <td><button className="table-action" onClick={() => onAction?.(ticket)}>Assign</button></td>
         </tr>
@@ -39,7 +32,7 @@ export default function TicketTable({ tickets = [], columns = 'user', onView, on
         <tr key={ticket._id || ticket.id}>
           <td>#{ticket.ticketId || ticket._id || ticket.id}</td>
           <td><button className="link-button" onClick={() => onView?.(ticket)}>{ticket.title}</button></td>
-          <td>{value(ticket.requester, 'name', 'username') || value(ticket, 'requesterName')}</td>
+          <td>{ticket.requester?.name || ticket.requester?.username || ticket.requesterName || '—'}</td>
           <td>{ticket.category}</td><td><PriorityBadge priority={ticket.claimedUrgency} /></td>
           <td><PriorityBadge priority={ticket.actualPriority} /></td><td><StatusBadge status={ticket.status} /></td>
           <td>{age(ticket.createdAt)}</td>
@@ -58,7 +51,7 @@ export default function TicketTable({ tickets = [], columns = 'user', onView, on
           <td><button className="link-button" onClick={() => onView?.(ticket)}>{ticket.title}</button></td>
           <td>{ticket.category}</td><td><PriorityBadge priority={ticket.claimedUrgency} /></td>
           <td><PriorityBadge priority={ticket.actualPriority} /></td><td><StatusBadge status={ticket.status} /></td>
-          <td>{value(ticket.assignedTechnician, 'name', 'username') || 'Unassigned'}</td>
+          <td>{ticket.assigneeName || ticket.assignedTechnician?.name || ticket.assignedTechnician?.username || 'Unassigned'}</td>
           <td>{formatDate(ticket.createdAt)}</td><td>{age(ticket.createdAt)}</td>
           <td><button className="table-action" onClick={() => onView?.(ticket)}>View</button></td>
         </tr>

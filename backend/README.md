@@ -51,7 +51,7 @@ Create ticket:
 curl -X POST http://localhost:5000/api/tickets \
   -H "Authorization: Bearer <employee-token>" \
   -H "Content-Type: application/json" \
-  -d "{\"requesterName\":\"Employee 1\",\"category\":\"Hardware issue\",\"title\":\"Laptop not starting\",\"description\":\"My laptop does not turn on.\",\"claimedUrgency\":\"High\"}"
+  -d "{\"category\":\"Hardware issue\",\"title\":\"Laptop not starting\",\"description\":\"My laptop does not turn on.\",\"claimedUrgency\":\"High\"}"
 ```
 
 Accept:

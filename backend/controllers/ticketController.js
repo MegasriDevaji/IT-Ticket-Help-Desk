@@ -35,7 +35,7 @@ const createTicket = async (req, res, next) => {
 
     const proposed = await offerLeastLoadedTechnician([]);
     const ticket = await Ticket.create({
-      requesterName: req.body.requesterName,
+      requesterName: req.user.name,
       requesterId: req.user.id,
       category: req.body.category,
       title: req.body.title,
@@ -229,7 +229,7 @@ const ticketAction = async (req, res, next) => {
       if (req.user.role !== 'technician') return res.status(403).json({ message: 'Only technicians can change status' });
       if (ticket.assigneeId !== req.user.id) return res.status(403).json({ message: 'You are not the official assignee' });
 
-      const allowed = ticket.status === 'New' && req.body.status === 'In Progress' ||
+      const allowed = ['New', 'Reopened'].includes(ticket.status) && req.body.status === 'In Progress' ||
         ticket.status === 'In Progress' && req.body.status === 'Resolved';
       if (!allowed) return res.status(409).json({ message: `Invalid status transition: ${ticket.status} to ${req.body.status}` });
       if (req.body.status === 'Resolved') {

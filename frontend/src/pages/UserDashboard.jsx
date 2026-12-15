@@ -38,7 +38,8 @@ export default function UserDashboard() {
       await ticketApi.create(form)
       setMessage('Ticket submitted successfully.')
       await load()
-    } catch (e) { setError(e.message); throw e } finally { setSubmitting(false) }
+      return true
+    } catch (e) { setError(e.message); return false } finally { setSubmitting(false) }
   }
 
   const count = (value) => tickets.filter((ticket) => String(ticket.status).toLowerCase() === value).length

@@ -15,7 +15,6 @@ router.post(
   '/',
   authorize('user'),
   [
-    body('requesterName').isString().trim().notEmpty().isLength({ max: 100 }),
     body('category').isIn(['Hardware issue', 'Software issue', 'Credential and account issues']),
     body('title').isString().trim().notEmpty().isLength({ max: 200 }),
     body('description').isString().trim().notEmpty().isLength({ max: 5000 }),
