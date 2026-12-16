@@ -9,22 +9,22 @@ import DashboardLayout from './layouts/DashboardLayout.jsx'
 
 const userItems = [
   { to: '/user', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/user#raise', label: 'Raise Ticket', icon: PlusCircle },
-  { to: '/user#tickets', label: 'My Tickets', icon: Ticket },
+  { to: '/user?section=raise', label: 'Raise Ticket', icon: PlusCircle },
+  { to: '/user?section=tickets', label: 'My Tickets', icon: Ticket },
   { label: 'Logout', icon: LogOut, action: true },
 ]
 const technicianItems = [
   { to: '/technician', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/technician#pending', label: 'Tickets to Accept', icon: Inbox },
-  { to: '/technician#ongoing', label: 'My Ongoing Tickets', icon: Briefcase },
-  { to: '/technician#resolved', label: 'Resolved Tickets', icon: CircleCheck },
+  { to: '/technician?section=pending', label: 'Tickets to Accept', icon: Inbox },
+  { to: '/technician?section=ongoing', label: 'My Ongoing Tickets', icon: Briefcase },
+  { to: '/technician?section=resolved', label: 'Resolved Tickets', icon: CircleCheck },
   { label: 'Logout', icon: LogOut, action: true },
 ]
 const managerItems = [
   { to: '/manager', label: 'Dashboard Overview', icon: LayoutDashboard },
-  { to: '/manager#tickets', label: 'All Tickets', icon: Ticket },
-  { to: '/manager#technicians', label: 'Technician Management', icon: Users },
-  { to: '/manager#reports', label: 'Reports', icon: BarChart3 },
+  { to: '/manager?section=tickets', label: 'All Tickets', icon: Ticket },
+  { to: '/manager?section=technicians', label: 'Technician Management', icon: Users },
+  { to: '/manager?section=reports', label: 'Reports', icon: BarChart3 },
   { label: 'Logout', icon: LogOut, action: true },
 ]
 

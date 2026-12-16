@@ -7,6 +7,18 @@ export default function Sidebar({ items }) {
   const [open, setOpen] = useState(false)
   const { logout, user } = useAuth()
   const location = useLocation()
+  const currentSection = new URLSearchParams(location.search).get('section')
+
+  const handleNavClick = (section) => {
+    setOpen(false)
+    if (!section) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    const target = document.getElementById(section)
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
     <>
       <button className="mobile-menu" aria-label="Toggle menu" onClick={() => setOpen(!open)}>
@@ -18,24 +30,32 @@ export default function Sidebar({ items }) {
           <div><strong>Support Desk</strong><small>Service Portal</small></div>
         </div>
         <nav>
-          {items.map(({ to, label, icon: Icon, action }) => action ? (
-            <button className="nav-item" onClick={logout} key={label}><Icon size={18} /><span>{label}</span></button>
-          ) : (
-            <NavLink
-              key={to}
-              to={to}
-              end={!to.includes('#')}
-              className={() => {
-                const [path, section] = to.split('#')
-                const active = location.pathname === path &&
-                  (section ? location.hash === `#${section}` : !location.hash)
-                return `nav-item ${active ? 'active' : ''}`
-              }}
-              onClick={() => setOpen(false)}
-            >
-              <Icon size={18} /><span>{label}</span>
-            </NavLink>
-          ))}
+          {items.map(({ to, label, icon: Icon, action }) => {
+            if (action) {
+              return (
+                <button className="nav-item" onClick={logout} key={label}>
+                  <Icon size={18} /><span>{label}</span>
+                </button>
+              )
+            }
+            const [path, queryString = ''] = to.split('?')
+            const section = new URLSearchParams(queryString).get('section')
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                end={!section}
+                className={() => {
+                  const active = location.pathname === path &&
+                    (section ? currentSection === section : !currentSection)
+                  return `nav-item ${active ? 'active' : ''}`
+                }}
+                onClick={() => handleNavClick(section)}
+              >
+                <Icon size={18} /><span>{label}</span>
+              </NavLink>
+            )
+          })}
         </nav>
         <div className="sidebar-user">
           <div className="avatar">{user?.name?.charAt(0) || user?.username?.charAt(0) || 'U'}</div>

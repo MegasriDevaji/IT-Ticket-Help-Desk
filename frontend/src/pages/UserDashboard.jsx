@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LayoutDashboard, PlusCircle, Ticket, LogOut, Clock3, CircleCheck, CircleDashed } from 'lucide-react'
+import { LayoutDashboard, Ticket, Clock3, CircleCheck, CircleDashed } from 'lucide-react'
 import Header from '../components/Header.jsx'
 import StatCard from '../components/StatCard.jsx'
 import TicketForm from '../components/TicketForm.jsx'
@@ -8,11 +8,11 @@ import TicketDetails from '../components/TicketDetails.jsx'
 import Loading from '../components/Loading.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { ticketApi } from '../api/api.js'
+import { fetchAllTickets, ticketApi } from '../api/api.js'
 import { matchesTicketSearch } from '../utils/searchTickets.js'
 
 export default function UserDashboard() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const [tickets, setTickets] = useState([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -23,22 +23,33 @@ export default function UserDashboard() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(null)
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('')
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
+    setError('')
     try {
-      const { data } = await ticketApi.list({ limit: 100 })
-      setTickets(data.tickets || data.data || data || [])
-    } catch (e) { setError(e.message) } finally { setLoading(false) }
+      const list = await fetchAllTickets()
+      setTickets(list)
+    } catch (e) { setError(e.message) } finally {
+      if (!silent) setLoading(false)
+    }
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  const handleTicketChanged = (updatedTicket) => {
+    if (updatedTicket && (updatedTicket._id || updatedTicket.id)) {
+      const updatedId = updatedTicket._id || updatedTicket.id
+      setTickets((prev) => prev.map((t) => ((t._id || t.id) === updatedId ? updatedTicket : t)))
+    }
+    load({ silent: true })
+  }
 
   const submit = async (form) => {
     setSubmitting(true); setError(''); setMessage('')
     try {
       await ticketApi.create(form)
       setMessage('Ticket submitted successfully.')
-      await load()
+      await load({ silent: true })
       return true
     } catch (e) { setError(e.message); return false } finally { setSubmitting(false) }
   }
@@ -50,12 +61,15 @@ export default function UserDashboard() {
     (!category || ticket.category === category))
   const notifications = [...tickets]
     .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
-    .slice(0, 5)
+    .slice(0, 6)
     .map((ticket) => ({
       id: `ticket-${ticket._id || ticket.id}`,
-      title: `Ticket ${ticket.status}`,
+      version: `${ticket.status}-${ticket.updatedAt || ''}`,
+      title: `Ticket ${ticket.status}${ticket.assigneeName ? ` · ${ticket.assigneeName}` : ''}`,
       message: ticket.title,
-      to: '/user#tickets',
+      highlight: ticket.status === 'Resolved',
+      to: '/user?section=tickets',
+      onClick: () => setSelected(ticket),
     }))
 
   return (
@@ -80,7 +94,7 @@ export default function UserDashboard() {
         </div></div>
         {loading ? <Loading /> : filtered.length ? <TicketTable tickets={filtered} onView={setSelected} /> : <EmptyState title={tickets.length ? 'No matching tickets' : 'No tickets yet'} description={tickets.length ? 'Try changing the filters or search term.' : 'Create your first support request.'} actionLabel={!tickets.length ? 'Raise a ticket' : undefined} onAction={() => document.querySelector('#raise')?.scrollIntoView({ behavior: 'smooth' })} />}
       </section>
-      <TicketDetails ticket={selected} role="user" onClose={() => setSelected(null)} onChanged={load} />
+      <TicketDetails ticket={selected} role="user" onClose={() => setSelected(null)} onChanged={handleTicketChanged} />
     </>
   )
 }

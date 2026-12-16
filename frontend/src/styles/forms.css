@@ -24,6 +24,7 @@
 .password-field button { position: absolute; right: 8px; top: 7px; width: 34px; height: 34px; border: 0; background: transparent; color: #94a3b8; }
 .login-button { width: 100%; height: 48px; margin-top: 5px; }
 .form-error { background: #fee2e2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 8px; padding: 10px 12px; font-size: 12px; margin: 10px 0; }
+.form-success { background: #dcfce7; border: 1px solid #bbf7d0; color: #15803d; border-radius: 8px; padding: 10px 12px; font-size: 12px; margin: 10px 0; }
 .ticket-form { padding: 20px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
 .ticket-form .span-2 { grid-column: span 2; }
@@ -44,7 +45,16 @@
 .detail-body section { margin-top: 18px; }
 .detail-body section h4 { margin: 0 0 8px; }
 .detail-body section p { color: #64748b; font-size: 13px; line-height: 1.6; }
-.detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.detail-actions label { margin-bottom: 0; }
+.status-control { display: flex; gap: 8px; align-items: flex-end; }
+.status-control label { flex: 1; margin-bottom: 0; }
+.status-control .btn { height: 42px; white-space: nowrap; }
+.manager-assigned-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 14px; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 12px; font-weight: 600; }
+.reopen-box { padding: 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.reopen-box p { margin: 0 0 12px !important; }
+.reopen-box .btn { margin-top: 4px; }
+.detail-note { margin: 12px 0 0; font-size: 12px; color: #64748b; }
 .comment-list { max-height: 180px; overflow-y: auto; }
 .comment { border-left: 2px solid #dbeafe; padding: 8px 12px; margin: 8px 0; }
 .comment strong, .comment small { display: block; }
